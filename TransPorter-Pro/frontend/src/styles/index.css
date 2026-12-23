@@ -1,1 +1,69 @@
 @import "tailwindcss";
+
+@theme {
+  --font-display: "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-sans: "DM Sans", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+
+  --color-teal-deep: #0b3b42;
+  --color-teal-mid: #105059;
+  --color-teal-soft: #1a6974;
+  --color-mint-glow: #d8f3ec;
+  --color-cyan-glow: #daf2fb;
+  --color-lavender-glow: #ece6fc;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    min-height: 100%;
+    font-family: var(--font-sans);
+    color: #0f2a2e;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+}
+
+.tp-ambient-canvas {
+  background:
+    radial-gradient(circle at 12% 10%, rgba(190, 240, 226, 0.72) 0%, transparent 42%),
+    radial-gradient(circle at 86% 12%, rgba(196, 234, 250, 0.7) 0%, transparent 44%),
+    radial-gradient(circle at 74% 88%, rgba(223, 212, 252, 0.65) 0%, transparent 46%),
+    radial-gradient(circle at 18% 82%, rgba(211, 245, 240, 0.6) 0%, transparent 44%),
+    linear-gradient(145deg, #f3fbf9 0%, #f4f9fc 50%, #f6f4fc 100%);
+}
+
+.tp-glass-panel {
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+.tp-card {
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid rgba(15, 60, 66, 0.08);
+  box-shadow: 0 10px 30px -14px rgba(11, 59, 66, 0.12), 0 1px 3px rgba(11, 59, 66, 0.04);
+}
+
+.tp-sidebar-bg {
+  background: linear-gradient(180deg, #0b3b42 0%, #093036 60%, #08272c 100%);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tp-reduce-motion {
+    animation: none !important;
+    transition: none !important;
+  }
+}
