@@ -1,11 +1,17 @@
-import { Outlet, useLocation } from 'react-router-dom';
+import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
+import { useApp } from '../context/AppContext';
 import { Sidebar } from '../components/common/Sidebar';
 import { Navbar } from '../components/common/Navbar';
 import { NotificationPanel } from '../components/common/NotificationPanel';
 
 export function DashboardLayout() {
   const location = useLocation();
+  const { isAuthenticated } = useApp();
+
+  if (!isAuthenticated) {
+    return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+  }
 
   return (
     <div className="tp-ambient-canvas min-h-screen flex relative overflow-x-clip">

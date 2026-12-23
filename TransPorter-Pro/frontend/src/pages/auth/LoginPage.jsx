@@ -3,31 +3,42 @@ import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { ArrowRight, ShieldCheck, Truck } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { extractApiErrorMessage } from '../../services/apiClient';
+import { ApiErrorBanner } from '../../components/common/UIPrimitives';
 import { FormInput } from '../../components/forms/FormControls';
 
 export default function LoginPage() {
   const { login } = useApp();
   const navigate = useNavigate();
 
-  const [email, setEmail] = useState('ananya.k@transporterpro.example');
-  const [password, setPassword] = useState('••••••••••••');
-  const [branch, setBranch] = useState('All Branches');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [apiError, setApiError] = useState(null);
   const [errors, setErrors] = useState({});
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    setApiError(null);
     const nextErrors = {};
     if (!email.trim() || !email.includes('@')) {
-      nextErrors.email = 'Enter a valid corporate email address.';
+      nextErrors.email = 'Enter a valid work email address.';
     }
-    if (!password || password.trim().length < 6) {
-      nextErrors.password = 'Password must be at least 6 characters.';
+    if (!password) {
+      nextErrors.password = 'Enter your password.';
     }
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) return;
 
-    login(email.trim(), branch);
-    navigate('/');
+    setSubmitting(true);
+    try {
+      await login(email.trim(), password);
+      navigate('/');
+    } catch (err) {
+      setApiError(extractApiErrorMessage(err, 'Invalid email or password.'));
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -48,17 +59,17 @@ export default function LoginPage() {
 
           <div className="space-y-4">
             <h1 className="font-display text-2xl sm:text-3xl font-bold leading-tight">
-              Unified logistics operations across three branches
+              Unified multi-branch logistics operations
             </h1>
             <p className="text-sm text-teal-100/80 leading-relaxed">
-              Manage FTL and PTL shipments, multi-shipment trips, weight and volume utilization,
-              and district transfer hubs from a single control workspace.
+              Manage FTL and PTL shipments, multi-shipment trips, fleet utilization, and
+              distribution hubs from a single control workspace.
             </p>
           </div>
 
           <div className="flex items-center gap-2.5 text-xs text-teal-100/80">
             <ShieldCheck className="w-4 h-4 text-emerald-300 shrink-0" />
-            <span>Branches: Chennai · Madurai · Coimbatore</span>
+            <span>Role-based access with strict branch isolation</span>
           </div>
         </div>
 
@@ -66,17 +77,19 @@ export default function LoginPage() {
           <div className="mb-7">
             <h2 className="font-display text-xl font-bold text-slate-900">Sign in to workspace</h2>
             <p className="mt-1 text-sm text-slate-500">
-              Demonstration mode — sign in opens the interactive dashboard ready for FastAPI JWT integration.
+              Authenticate with your TransPorter Pro account credentials.
             </p>
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+            <ApiErrorBanner message={apiError} />
             <FormInput
               label="Work Email"
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="name@company.com"
+              autoComplete="username"
               error={errors.email}
             />
             <FormInput
@@ -85,21 +98,16 @@ export default function LoginPage() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Enter password"
+              autoComplete="current-password"
               error={errors.password}
-            />
-            <FormInput
-              label="Default Branch Scope"
-              as="select"
-              value={branch}
-              onChange={(e) => setBranch(e.target.value)}
-              options={['All Branches', 'Chennai', 'Madurai', 'Coimbatore']}
             />
 
             <button
               type="submit"
-              className="w-full mt-2 inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-[#0b3b42] hover:bg-[#105059] text-white text-sm font-semibold transition-colors shadow-lg shadow-teal-950/15"
+              disabled={submitting}
+              className="w-full mt-2 inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-[#0b3b42] hover:bg-[#105059] disabled:opacity-60 text-white text-sm font-semibold transition-colors shadow-lg shadow-teal-950/15"
             >
-              Sign in to Dashboard
+              {submitting ? 'Signing in...' : 'Sign in to Dashboard'}
               <ArrowRight className="w-4 h-4" />
             </button>
           </form>

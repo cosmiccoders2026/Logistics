@@ -1,113 +1,159 @@
 import { useMemo, useState } from 'react';
 import { Plus, Truck } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
-import { DashboardCard, StatusBadge } from '../../components/common/UIPrimitives';
+import { extractApiErrorMessage } from '../../services/apiClient';
+import { transporterApi } from '../../services/transporterApi';
+import {
+  ApiErrorBanner,
+  DashboardCard,
+  LoadingSkeleton,
+  StatusBadge,
+} from '../../components/common/UIPrimitives';
 import { DataTable } from '../../components/tables/DataTable';
 import { FormInput, SearchBar } from '../../components/forms/FormControls';
 import { Modal } from '../../components/common/Modal';
 import { formatVolume, formatWeight } from '../../utils/format';
 
+const STATUS_TABS = [
+  { key: 'ALL', label: 'All' },
+  { key: 'AVAILABLE', label: 'Available' },
+  { key: 'ASSIGNED', label: 'Assigned' },
+  { key: 'ON_TRIP', label: 'On Trip' },
+  { key: 'MAINTENANCE', label: 'Maintenance' },
+];
+
 export default function FleetPage() {
-  const { vehicles, setVehicles, branchMatches } = useApp();
+  const {
+    canManageResources,
+    branches,
+    vehicles,
+    loading,
+    errors,
+    refreshFleet,
+    user,
+  } = useApp();
+
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState('All');
+  const [statusFilter, setStatusFilter] = useState('ALL');
   const [modalOpen, setModalOpen] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [apiError, setApiError] = useState(null);
 
   const [form, setForm] = useState({
-    regNumber: '',
+    registration_number: '',
     model: '',
-    type: '24ft Closed Body',
-    branch: 'Chennai',
-    maxWeightKg: '12000',
-    maxVolumeCbm: '46',
+    body_type: '',
+    branch_id: '',
+    max_weight_kg: '',
+    max_volume_cbm: '',
   });
-  const [errors, setErrors] = useState({});
+  const [formErrors, setFormErrors] = useState({});
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return vehicles.filter((v) => {
-      if (!branchMatches(v.branch)) return false;
-      if (statusFilter !== 'All' && v.status !== statusFilter) return false;
+      if (statusFilter !== 'ALL' && v.status !== statusFilter) return false;
       if (!q) return true;
       return (
-        v.regNumber.toLowerCase().includes(q) ||
+        v.registration_number.toLowerCase().includes(q) ||
         v.model.toLowerCase().includes(q) ||
-        v.type.toLowerCase().includes(q)
+        v.body_type.toLowerCase().includes(q)
       );
     });
-  }, [vehicles, search, statusFilter, branchMatches]);
+  }, [vehicles, search, statusFilter]);
 
-  const handleAdd = (e) => {
+  const openModal = () => {
+    setApiError(null);
+    setForm((prev) => ({
+      ...prev,
+      branch_id: prev.branch_id || user?.branchId || branches[0]?.id || '',
+    }));
+    setModalOpen(true);
+  };
+
+  const handleAdd = async (e) => {
     e.preventDefault();
+    setApiError(null);
     const next = {};
-    if (!form.regNumber.trim()) next.regNumber = 'Registration number is required.';
+    if (!form.registration_number.trim()) next.registration_number = 'Registration number is required.';
     if (!form.model.trim()) next.model = 'Vehicle model is required.';
-    if (Number(form.maxWeightKg) <= 0) next.maxWeightKg = 'Enter a positive weight capacity (kg).';
-    if (Number(form.maxVolumeCbm) <= 0) next.maxVolumeCbm = 'Enter a positive volume capacity (cbm).';
-    setErrors(next);
+    if (!form.body_type.trim()) next.body_type = 'Body type is required.';
+    if (!form.branch_id) next.branch_id = 'Select a branch.';
+    if (Number(form.max_weight_kg) <= 0) next.max_weight_kg = 'Enter a positive weight capacity (kg).';
+    if (Number(form.max_volume_cbm) <= 0) next.max_volume_cbm = 'Enter a positive volume capacity (cbm).';
+    setFormErrors(next);
     if (Object.keys(next).length > 0) return;
 
-    setVehicles((prev) => [
-      {
-        id: `veh-${Date.now()}`,
-        regNumber: form.regNumber.trim().toUpperCase(),
+    setSubmitting(true);
+    try {
+      await transporterApi.fleet.create({
+        branch_id: form.branch_id,
+        registration_number: form.registration_number.trim().toUpperCase(),
         model: form.model.trim(),
-        type: form.type,
-        branch: form.branch,
-        maxWeightKg: Number(form.maxWeightKg),
-        maxVolumeCbm: Number(form.maxVolumeCbm),
-        currentWeightKg: 0,
-        currentVolumeCbm: 0,
-        capacityUtilization: 0,
-        timeUtilization: 0,
-        status: 'Available',
-        lastService: '2026-12-22',
-        assignedDriver: 'Unassigned',
-      },
-      ...prev,
-    ]);
-    setForm({ regNumber: '', model: '', type: '24ft Closed Body', branch: 'Chennai', maxWeightKg: '12000', maxVolumeCbm: '46' });
-    setModalOpen(false);
+        body_type: form.body_type.trim(),
+        max_weight_kg: Number(form.max_weight_kg),
+        max_volume_cbm: Number(form.max_volume_cbm),
+      });
+      setForm({
+        registration_number: '',
+        model: '',
+        body_type: '',
+        branch_id: user?.branchId || branches[0]?.id || '',
+        max_weight_kg: '',
+        max_volume_cbm: '',
+      });
+      setModalOpen(false);
+      await refreshFleet();
+    } catch (err) {
+      setApiError(extractApiErrorMessage(err, 'Unable to register vehicle.'));
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const columns = [
     {
-      key: 'regNumber',
+      key: 'registration_number',
       header: 'Vehicle',
       render: (r) => (
         <div>
-          <div className="font-mono text-xs font-semibold text-slate-900">{r.regNumber}</div>
+          <div className="font-mono text-xs font-semibold text-slate-900">{r.registration_number}</div>
           <div className="text-[11px] text-slate-500">{r.model}</div>
         </div>
       ),
     },
-    { key: 'type', header: 'Body Type', className: 'text-xs text-slate-700 whitespace-nowrap' },
-    { key: 'branch', header: 'Branch', className: 'text-xs text-slate-700 whitespace-nowrap' },
+    { key: 'body_type', header: 'Body Type', className: 'text-xs text-slate-700 whitespace-nowrap' },
     {
-      key: 'weightCap',
+      key: 'branch_name',
+      header: 'Branch',
+      render: (r) => <span className="text-xs text-slate-700 whitespace-nowrap">{r.branch_name || '—'}</span>,
+    },
+    {
+      key: 'max_weight_kg',
       header: 'Weight Cap.',
       align: 'right',
-      render: (r) => <span className="text-xs text-slate-700">{formatWeight(r.maxWeightKg)}</span>,
+      render: (r) => <span className="text-xs text-slate-700">{formatWeight(r.max_weight_kg)}</span>,
     },
     {
-      key: 'volCap',
+      key: 'max_volume_cbm',
       header: 'Volume Cap.',
       align: 'right',
-      render: (r) => <span className="text-xs text-slate-700">{formatVolume(r.maxVolumeCbm)}</span>,
+      render: (r) => <span className="text-xs text-slate-700">{formatVolume(r.max_volume_cbm)}</span>,
     },
     {
-      key: 'capUtil',
-      header: 'Capacity Util.',
-      align: 'right',
-      render: (r) => <span className="text-xs font-semibold text-teal-800">{r.capacityUtilization}%</span>,
+      key: 'driver',
+      header: 'Assigned Driver',
+      render: (r) => (
+        <span className="text-xs text-slate-600 whitespace-nowrap">
+          {r.active_assignment?.driver_name || 'Unassigned'}
+        </span>
+      ),
     },
     {
-      key: 'timeUtil',
-      header: 'Time Util.',
-      align: 'right',
-      render: (r) => <span className="text-xs font-semibold text-violet-700">{r.timeUtilization}%</span>,
+      key: 'last_service_date',
+      header: 'Last Service',
+      render: (r) => <span className="text-xs text-slate-600 tabular-nums whitespace-nowrap">{r.last_service_date || '—'}</span>,
     },
-    { key: 'assignedDriver', header: 'Driver', className: 'text-xs text-slate-600 whitespace-nowrap' },
     { key: 'status', header: 'Status', render: (r) => <StatusBadge status={r.status} /> },
   ];
 
@@ -116,41 +162,57 @@ export default function FleetPage() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="text-xs font-medium text-slate-500">
-            Separate weight (kg/t), volume (cbm), capacity utilization, and time utilization
+            Vehicle registry with separate weight (kg/t) and volume (cbm) capacities
           </p>
           <h1 className="mt-1 font-display text-2xl font-bold tracking-tight text-slate-900">
             Fleet Management
           </h1>
         </div>
-        <button
-          type="button"
-          onClick={() => setModalOpen(true)}
-          className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#0b3b42] hover:bg-[#105059] text-white text-xs font-semibold transition-colors"
-        >
-          <Plus className="w-4 h-4" />
-          Add Vehicle
-        </button>
+        {canManageResources ? (
+          <button
+            type="button"
+            onClick={openModal}
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#0b3b42] hover:bg-[#105059] text-white text-xs font-semibold transition-colors"
+          >
+            <Plus className="w-4 h-4" />
+            Add Vehicle
+          </button>
+        ) : null}
       </div>
+
+      <ApiErrorBanner message={errors.fleet} onRetry={refreshFleet} />
 
       <DashboardCard hover={false} className="p-0 overflow-hidden">
         <div className="px-5 py-4 flex flex-wrap items-center justify-between gap-3 border-b border-slate-100">
           <SearchBar value={search} onChange={setSearch} placeholder="Search registration or model..." />
-          <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-xl">
-            {['All', 'Available', 'On Trip', 'Maintenance'].map((st) => (
+          <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-xl overflow-x-auto">
+            {STATUS_TABS.map((tab) => (
               <button
-                key={st}
+                key={tab.key}
                 type="button"
-                onClick={() => setStatusFilter(st)}
+                onClick={() => setStatusFilter(tab.key)}
                 className={`px-3 py-1.5 text-xs font-medium rounded-lg whitespace-nowrap transition-colors ${
-                  statusFilter === st ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                  statusFilter === tab.key ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                {st}
+                {tab.label}
               </button>
             ))}
           </div>
         </div>
-        <DataTable columns={columns} data={filtered} emptyIcon={Truck} />
+        {loading.fleet ? (
+          <div className="p-5">
+            <LoadingSkeleton rows={5} />
+          </div>
+        ) : (
+          <DataTable
+            columns={columns}
+            data={filtered}
+            emptyIcon={Truck}
+            emptyTitle="No vehicles registered yet."
+            emptyDescription="Register vehicles in your branch to begin trip planning and driver assignments."
+          />
+        )}
       </DashboardCard>
 
       <Modal
@@ -160,60 +222,59 @@ export default function FleetPage() {
         subtitle="Define separate weight and volume limits for accurate load planning."
       >
         <form onSubmit={handleAdd} className="space-y-4" noValidate>
+          <ApiErrorBanner message={apiError} />
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <FormInput
               label="Registration Number"
-              value={form.regNumber}
-              onChange={(e) => setForm({ ...form, regNumber: e.target.value })}
-              placeholder="TN-01-XY-1234"
-              error={errors.regNumber}
+              value={form.registration_number}
+              onChange={(e) => setForm({ ...form, registration_number: e.target.value })}
+              error={formErrors.registration_number}
             />
             <FormInput
               label="Model"
               value={form.model}
               onChange={(e) => setForm({ ...form, model: e.target.value })}
-              placeholder="Tata Prima 5530.S"
-              error={errors.model}
+              error={formErrors.model}
             />
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <FormInput
               label="Body Type"
-              as="select"
-              value={form.type}
-              onChange={(e) => setForm({ ...form, type: e.target.value })}
-              options={['32ft Multi-Axle Container', '28ft High-Cube Truck', '24ft Closed Body', '20ft PTL Express Van', '17ft Regional Carrier']}
+              value={form.body_type}
+              onChange={(e) => setForm({ ...form, body_type: e.target.value })}
+              error={formErrors.body_type}
             />
             <FormInput
               label="Assigned Branch"
               as="select"
-              value={form.branch}
-              onChange={(e) => setForm({ ...form, branch: e.target.value })}
-              options={['Chennai', 'Madurai', 'Coimbatore']}
+              value={form.branch_id}
+              onChange={(e) => setForm({ ...form, branch_id: e.target.value })}
+              options={[{ value: '', label: 'Select branch...' }, ...branches.map((b) => ({ value: b.id, label: b.name }))]}
+              error={formErrors.branch_id}
             />
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <FormInput
               label="Max Weight Capacity (kg)"
               type="number"
-              value={form.maxWeightKg}
-              onChange={(e) => setForm({ ...form, maxWeightKg: e.target.value })}
-              error={errors.maxWeightKg}
+              value={form.max_weight_kg}
+              onChange={(e) => setForm({ ...form, max_weight_kg: e.target.value })}
+              error={formErrors.max_weight_kg}
             />
             <FormInput
               label="Max Volume Capacity (cbm)"
               type="number"
-              value={form.maxVolumeCbm}
-              onChange={(e) => setForm({ ...form, maxVolumeCbm: e.target.value })}
-              error={errors.maxVolumeCbm}
+              value={form.max_volume_cbm}
+              onChange={(e) => setForm({ ...form, max_volume_cbm: e.target.value })}
+              error={formErrors.max_volume_cbm}
             />
           </div>
           <div className="flex justify-end gap-2 pt-2">
             <button type="button" onClick={() => setModalOpen(false)} className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100">
               Cancel
             </button>
-            <button type="submit" className="px-4 py-2 rounded-xl text-xs font-semibold text-white bg-[#0b3b42] hover:bg-[#105059]">
-              Save Vehicle
+            <button type="submit" disabled={submitting} className="px-4 py-2 rounded-xl text-xs font-semibold text-white bg-[#0b3b42] hover:bg-[#105059] disabled:opacity-60">
+              {submitting ? 'Saving...' : 'Save Vehicle'}
             </button>
           </div>
         </form>

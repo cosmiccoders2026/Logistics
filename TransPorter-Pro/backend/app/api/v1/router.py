@@ -1,7 +1,8 @@
 """Aggregates version 1 routers from all independent business modules."""
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Response, status
 
+from app.database.connection import check_database_health
 from app.modules.auth.router import router as auth_router
 from app.modules.billing.router import router as billing_router
 from app.modules.branches.router import router as branches_router
@@ -23,6 +24,15 @@ api_v1_router = APIRouter()
 def health_check() -> dict[str, str]:
     """Lightweight liveness endpoint for load balancers and container health checks."""
     return {"status": "ok", "api_version": "v1"}
+
+
+@api_v1_router.get("/health/db", tags=["System"])
+def database_health_check(response: Response) -> dict[str, object]:
+    """Readiness endpoint verifying live database connectivity without leaking credentials."""
+    result = check_database_health()
+    if result.get("status") != "ok":
+        response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    return result
 
 
 api_v1_router.include_router(auth_router)

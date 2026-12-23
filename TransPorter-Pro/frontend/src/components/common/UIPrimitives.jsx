@@ -143,3 +143,24 @@ export function LoadingSkeleton({ rows = 4 }) {
     </div>
   );
 }
+
+export function ApiErrorBanner({ message, onRetry }) {
+  if (!message) return null;
+  return (
+    <div
+      role="alert"
+      className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 rounded-xl bg-rose-50 border border-rose-200/80 text-xs text-rose-800"
+    >
+      <span className="font-medium">{message}</span>
+      {onRetry ? (
+        <button
+          type="button"
+          onClick={onRetry}
+          className="px-3 py-1 rounded-lg bg-white border border-rose-200 text-rose-800 font-semibold hover:bg-rose-100/60 transition-colors"
+        >
+          Retry
+        </button>
+      ) : null}
+    </div>
+  );
+}

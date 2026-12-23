@@ -5,18 +5,17 @@ from logging.config import fileConfig
 from alembic import context
 from sqlalchemy import engine_from_config, pool
 
+from app import models as _models  # noqa: F401
 from app.core.config import get_settings
 from app.database.base import Base
-
-# Import app.models so Alembic autogenerate discovers registered ORM metadata.
-from app import models as _models  # noqa: F401
 
 config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
 settings = get_settings()
-config.set_main_option("sqlalchemy.url", settings.DATABASE_URL)
+# Escape '%' so configparser interpolation does not fail on URL-encoded passwords.
+config.set_main_option("sqlalchemy.url", settings.DATABASE_URL.replace("%", "%%"))
 
 target_metadata = Base.metadata
 

@@ -37,14 +37,16 @@ export function NotificationPanel() {
                 <h2 className="font-display text-sm font-bold text-slate-900">Alerts & Notifications</h2>
               </div>
               <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={markAllRead}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-teal-800 hover:bg-teal-50 rounded-lg transition-colors"
-                >
-                  <CheckCheck className="w-3.5 h-3.5" />
-                  Mark read
-                </button>
+                {visible.length > 0 ? (
+                  <button
+                    type="button"
+                    onClick={markAllRead}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-teal-800 hover:bg-teal-50 rounded-lg transition-colors"
+                  >
+                    <CheckCheck className="w-3.5 h-3.5" />
+                    Mark read
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   onClick={() => setNotificationsOpen(false)}
@@ -58,8 +60,14 @@ export function NotificationPanel() {
 
             <div className="flex-1 overflow-y-auto divide-y divide-slate-100">
               {visible.length === 0 ? (
-                <div className="p-8 text-center text-xs text-slate-500">
-                  No alerts for the selected branch.
+                <div className="h-full flex flex-col items-center justify-center p-8 text-center gap-2">
+                  <div className="w-10 h-10 rounded-xl bg-slate-100 text-slate-400 flex items-center justify-center">
+                    <Bell className="w-5 h-5" />
+                  </div>
+                  <p className="text-sm font-semibold text-slate-900">You&apos;re all caught up.</p>
+                  <p className="text-xs text-slate-500 max-w-[240px]">
+                    Real operational alerts will appear here once events are recorded.
+                  </p>
                 </div>
               ) : (
                 visible.map((item) => (
@@ -72,17 +80,12 @@ export function NotificationPanel() {
                       <span className="text-[11px] text-slate-400 shrink-0">{item.time}</span>
                     </div>
                     <p className="mt-1 text-xs leading-relaxed text-slate-600">{item.body}</p>
-                    <div className="mt-2 flex items-center gap-2 text-[11px] text-slate-500">
-                      <span>{item.branch} branch</span>
-                      <span aria-hidden="true">·</span>
-                      <span className="capitalize">{item.severity}</span>
-                    </div>
                   </div>
                 ))
               )}
             </div>
             <div className="px-5 py-3 border-t border-slate-100 bg-slate-50/70 text-[11px] text-slate-500">
-              Demonstration alert feed (connects to FastAPI notifications module).
+              Notifications are synced from the backend notifications service when available.
             </div>
           </motion.aside>
         </>
