@@ -1,0 +1,8 @@
+"""API v1 routes for the fleet module.
+
+Keep route handlers free of direct database queries; delegate to service.py.
+"""
+
+from fastapi import APIRouter
+
+router = APIRouter(prefix="/fleet", tags=["Fleet"])
