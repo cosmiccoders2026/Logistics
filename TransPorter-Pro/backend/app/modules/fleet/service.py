@@ -7,6 +7,7 @@ from uuid import UUID
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
+from app.core.authorization import record_security_audit_event
 from app.core.dependencies import AuthenticatedContext, resolve_authorized_branch_id
 from app.core.enums import DriverStatus, VehicleStatus
 from app.models.fleet import Driver, Vehicle, VehicleAssignment, VehicleMaintenanceLog
@@ -226,7 +227,15 @@ class FleetService:
                 )
             if self.repo.get_branch_by_id(payload.branch_id) is None:
                 raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Branch not found.")
+            prev_branch = vehicle.branch_id
             vehicle.branch_id = payload.branch_id
+            record_security_audit_event(
+                self.db,
+                event_type="VEHICLE_BRANCH_TRANSFERRED",
+                outcome="SUCCESS",
+                actor_user_id=context.user_id,
+                reason=f"vehicle={vehicle.id};from={prev_branch};to={payload.branch_id}",
+            )
 
         if payload.is_active is False or payload.status == VehicleStatus.INACTIVE:
             if current_status == VehicleStatus.ON_TRIP:

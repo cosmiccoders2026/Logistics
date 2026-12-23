@@ -324,8 +324,9 @@ class UserService:
                 user.branch_id = None
             revoke_reason = "role_changed"
 
+        effective_role = payload.role if payload.role is not None else target_role
+
         if payload.branch_id is not None and payload.branch_id != user.branch_id:
-            effective_role = payload.role if payload.role is not None else target_role
             if effective_role == RoleName.SUPER_ADMIN:
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
@@ -340,6 +341,12 @@ class UserService:
                 raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Branch not found.")
             user.branch_id = payload.branch_id
             revoke_reason = revoke_reason or "branch_changed"
+
+        if effective_role != RoleName.SUPER_ADMIN and user.branch_id is None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="branch_id is required for non-admin roles.",
+            )
 
         if payload.full_name is not None:
             user.full_name = payload.full_name.strip()
@@ -365,8 +372,19 @@ class UserService:
             self.repo.revoke_all_user_sessions(user.id, now, reason=revoke_reason)
             self.repo.revoke_all_user_refresh_tokens(user.id, now)
 
+        if revoke_reason == "account_deactivated":
+            event_type = "USER_DEACTIVATED"
+        elif revoke_reason == "role_changed":
+            event_type = "ROLE_CHANGED"
+        elif revoke_reason == "branch_changed":
+            event_type = "BRANCH_CHANGED"
+        elif payload.is_active is True:
+            event_type = "USER_ACTIVATED"
+        else:
+            event_type = "USER_UPDATED"
+
         self.repo.record_audit_event(
-            event_type="USER_UPDATED" if revoke_reason != "account_deactivated" else "USER_DEACTIVATED",
+            event_type=event_type,
             outcome="SUCCESS",
             occurred_at=now,
             user_id=user.id,

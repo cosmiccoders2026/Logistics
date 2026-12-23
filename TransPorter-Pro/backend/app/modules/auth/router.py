@@ -1,10 +1,14 @@
 """API v1 routes for authentication, refresh-token rotation, sessions, profile, and password management."""
 
+from uuid import UUID
+
+import jwt
 from fastapi import APIRouter, Depends, Request, status
 from sqlalchemy.orm import Session
 
 from app.core.dependencies import AuthenticatedContext, get_current_context, get_db
 from app.core.rate_limit import enforce_rate_limit, get_client_ip, get_user_agent
+from app.core.security import decode_token
 from app.modules.auth.schemas import (
     AcceptInviteRequest,
     ChangePasswordRequest,
@@ -52,9 +56,28 @@ def refresh_token(payload: RefreshRequest, request: Request, db: Session = Depen
 
 @router.post("/logout", response_model=MessageResponse, status_code=status.HTTP_200_OK)
 def logout(payload: LogoutRequest, request: Request, db: Session = Depends(get_db)) -> MessageResponse:
-    """Revoke the provided refresh token and its session."""
+    """Revoke the provided refresh token and/or the caller's Bearer session."""
+    session_id = None
+    user_id = None
+    auth_header = request.headers.get("Authorization", "")
+    if auth_header.lower().startswith("bearer "):
+        raw_access = auth_header[7:].strip()
+        if raw_access:
+            try:
+                access_payload = decode_token(raw_access)
+                if access_payload.get("type") == "access":
+                    if access_payload.get("sid"):
+                        session_id = UUID(str(access_payload["sid"]))
+                    if access_payload.get("sub"):
+                        user_id = UUID(str(access_payload["sub"]))
+            except (jwt.PyJWTError, ValueError):
+                # Do not fail logout or leak token validation errors.
+                pass
+
     AuthService(db).logout(
         raw_refresh_token=payload.refresh_token,
+        session_id=session_id,
+        user_id=user_id,
         ip_address=get_client_ip(request),
         user_agent=get_user_agent(request),
     )

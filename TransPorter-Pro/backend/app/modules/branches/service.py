@@ -5,6 +5,7 @@ from uuid import UUID
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
+from app.core.authorization import record_security_audit_event
 from app.core.dependencies import AuthenticatedContext, resolve_authorized_branch_id
 from app.core.enums import BranchStatus
 from app.models.identity import Branch
@@ -39,7 +40,7 @@ class BranchService:
         self.db = db
         self.repo = BranchRepository(db)
 
-    def create_branch(self, payload: BranchCreate) -> BranchResponse:
+    def create_branch(self, payload: BranchCreate, context: AuthenticatedContext | None = None) -> BranchResponse:
         code = payload.code.strip().upper()
         name = payload.name.strip()
         if self.repo.get_by_code_or_name(code, name) is not None:
@@ -57,6 +58,13 @@ class BranchService:
             status=BranchStatus.ACTIVE,
         )
         self.repo.create(branch)
+        record_security_audit_event(
+            self.db,
+            event_type="BRANCH_CREATED",
+            outcome="SUCCESS",
+            actor_user_id=context.user_id if context else None,
+            reason=f"branch={code}",
+        )
         self.db.commit()
         self.db.refresh(branch)
         return _to_response(branch)
@@ -73,7 +81,12 @@ class BranchService:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Branch not found.")
         return _to_response(branch)
 
-    def update_branch(self, branch_id: UUID, payload: BranchUpdate) -> BranchResponse:
+    def update_branch(
+        self,
+        branch_id: UUID,
+        payload: BranchUpdate,
+        context: AuthenticatedContext | None = None,
+    ) -> BranchResponse:
         branch = self.repo.get_by_id(branch_id)
         if branch is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Branch not found.")
@@ -98,12 +111,20 @@ class BranchService:
         if payload.status is not None:
             branch.status = payload.status
 
+        event_type = "BRANCH_DEACTIVATED" if payload.status == BranchStatus.INACTIVE else "BRANCH_UPDATED"
+        record_security_audit_event(
+            self.db,
+            event_type=event_type,
+            outcome="SUCCESS",
+            actor_user_id=context.user_id if context else None,
+            reason=f"branch={branch.code}",
+        )
         self.db.commit()
         self.db.refresh(branch)
         return _to_response(branch)
 
-    def deactivate_branch(self, branch_id: UUID) -> BranchResponse:
-        return self.update_branch(branch_id, BranchUpdate(status=BranchStatus.INACTIVE))
+    def deactivate_branch(self, branch_id: UUID, context: AuthenticatedContext | None = None) -> BranchResponse:
+        return self.update_branch(branch_id, BranchUpdate(status=BranchStatus.INACTIVE), context)
 
     def get_branch_performance(
         self,

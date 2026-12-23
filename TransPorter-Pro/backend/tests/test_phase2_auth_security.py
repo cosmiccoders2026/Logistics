@@ -314,3 +314,54 @@ def test_password_policy_rejects_weak_passwords_on_user_create(client, seeded_wo
             },
         )
         assert r.status_code == 422, f"Expected 422 for weak password {weak_pw!r}, got {r.status_code}"
+
+
+def test_bearer_only_logout_revokes_session_and_refresh_token(client, seeded_world):
+    tokens = login_as(client, seeded_world["chennai_ops"].email, seeded_world["password"])
+    headers = {"Authorization": f"Bearer {tokens['access_token']}"}
+
+    resp = client.post("/api/v1/auth/logout", headers=headers, json={})
+    assert resp.status_code == 200
+    assert client.get("/api/v1/auth/me", headers=headers).status_code == 401
+    assert client.post("/api/v1/auth/refresh", json={"refresh_token": tokens["refresh_token"]}).status_code == 401
+
+
+def test_demoting_second_super_admin_requires_branch_id_and_revokes_sessions(client, seeded_world):
+    sa1 = login_as(client, seeded_world["super_admin"].email, seeded_world["password"])
+    sa1_headers = {"Authorization": f"Bearer {sa1['access_token']}"}
+    mdu_id = str(seeded_world["branches"]["MDU"].id)
+
+    create_resp = client.post(
+        "/api/v1/users",
+        headers=sa1_headers,
+        json={
+            "email": "second.sa@test.local",
+            "full_name": "Second Super Admin",
+            "password": "StrongPassword123!",
+            "role": "SUPER_ADMIN",
+        },
+    )
+    assert create_resp.status_code == 201
+    sa2_id = create_resp.json()["id"]
+    sa2_tokens = login_as(client, "second.sa@test.local", "StrongPassword123!")
+
+    # Demoting without branch_id must fail cleanly
+    no_branch = client.patch(
+        f"/api/v1/users/{sa2_id}",
+        headers=sa1_headers,
+        json={"role": "BRANCH_MANAGER"},
+    )
+    assert no_branch.status_code == 400
+
+    # Demoting with valid branch_id succeeds and revokes sa2's existing sessions
+    ok = client.patch(
+        f"/api/v1/users/{sa2_id}",
+        headers=sa1_headers,
+        json={"role": "BRANCH_MANAGER", "branch_id": mdu_id},
+    )
+    assert ok.status_code == 200
+    assert ok.json()["role"] == "BRANCH_MANAGER"
+    assert ok.json()["branch_id"] == mdu_id
+    assert client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {sa2_tokens['access_token']}"}).status_code == 401
+    assert client.post("/api/v1/auth/refresh", json={"refresh_token": sa2_tokens["refresh_token"]}).status_code == 401
+

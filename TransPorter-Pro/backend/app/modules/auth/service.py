@@ -381,6 +381,7 @@ class AuthService:
             if sess is not None and (user_id is None or sess.user_id == user_id) and sess.revoked_at is None:
                 revoked_user_id = sess.user_id
                 self.repo.revoke_session(sess, now, reason="user_logout")
+                self.repo.revoke_session_refresh_tokens(sess.id, now)
                 changed = True
 
         if changed:

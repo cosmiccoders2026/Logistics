@@ -140,6 +140,16 @@ class AuthRepository:
         self.db.flush()
         return int(result.rowcount or 0)
 
+    def revoke_session_refresh_tokens(self, session_id: UUID, revoked_at: datetime) -> int:
+        stmt = (
+            update(RefreshToken)
+            .where(RefreshToken.session_id == session_id, RefreshToken.revoked_at.is_(None))
+            .values(revoked_at=revoked_at)
+        )
+        result = self.db.execute(stmt)
+        self.db.flush()
+        return int(result.rowcount or 0)
+
     def revoke_all_user_refresh_tokens(self, user_id: UUID, revoked_at: datetime) -> int:
         stmt = (
             update(RefreshToken)

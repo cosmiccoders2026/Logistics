@@ -7,6 +7,7 @@ from uuid import UUID
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
+from app.core.authorization import assert_driver_object_access, record_security_audit_event
 from app.core.dependencies import AuthenticatedContext, resolve_authorized_branch_id
 from app.core.enums import DriverStatus, RoleName, VehicleStatus
 from app.models.fleet import Driver, Vehicle, VehicleAssignment
@@ -186,14 +187,7 @@ class DriverService:
         if driver is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Driver not found.")
 
-        if context.role == RoleName.DRIVER:
-            if driver.user_id != context.user_id:
-                raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN,
-                    detail="Drivers may only view their own profile.",
-                )
-        else:
-            resolve_authorized_branch_id(context, driver.branch_id)
+        assert_driver_object_access(context, driver.user_id, driver.branch_id)
 
         branch_names = self.repo.get_branch_names([driver.branch_id])
         assignments = self.repo.get_active_assignments_map([driver.id])
@@ -231,8 +225,17 @@ class DriverService:
                 )
             if self.repo.get_branch_by_id(payload.branch_id) is None:
                 raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Branch not found.")
+            prev_branch = driver.branch_id
             target_branch_id = payload.branch_id
             driver.branch_id = payload.branch_id
+            record_security_audit_event(
+                self.db,
+                event_type="DRIVER_BRANCH_TRANSFERRED",
+                outcome="SUCCESS",
+                user_id=driver.user_id,
+                actor_user_id=context.user_id,
+                reason=f"driver={driver.id};from={prev_branch};to={payload.branch_id}",
+            )
 
         if payload.license_number is not None:
             new_lic = payload.license_number.strip().upper()

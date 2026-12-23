@@ -27,10 +27,10 @@ router = APIRouter(prefix="/branches", tags=["Branches"])
 @router.post("", response_model=BranchResponse, status_code=status.HTTP_201_CREATED)
 def create_branch(
     payload: BranchCreate,
-    _context: AuthenticatedContext = Depends(require_roles([RoleName.SUPER_ADMIN])),
+    context: AuthenticatedContext = Depends(require_roles([RoleName.SUPER_ADMIN])),
     db: Session = Depends(get_db),
 ) -> BranchResponse:
-    return BranchService(db).create_branch(payload)
+    return BranchService(db).create_branch(payload, context)
 
 
 @router.get("", response_model=BranchListResponse, status_code=status.HTTP_200_OK)
@@ -54,20 +54,20 @@ def get_branch(
 def update_branch(
     branch_id: UUID,
     payload: BranchUpdate,
-    _context: AuthenticatedContext = Depends(require_roles([RoleName.SUPER_ADMIN])),
+    context: AuthenticatedContext = Depends(require_roles([RoleName.SUPER_ADMIN])),
     db: Session = Depends(get_db),
 ) -> BranchResponse:
-    return BranchService(db).update_branch(branch_id, payload)
+    return BranchService(db).update_branch(branch_id, payload, context)
 
 
 @router.delete("/{branch_id}", response_model=BranchResponse, status_code=status.HTTP_200_OK)
 def deactivate_branch(
     branch_id: UUID,
-    _context: AuthenticatedContext = Depends(require_roles([RoleName.SUPER_ADMIN])),
+    context: AuthenticatedContext = Depends(require_roles([RoleName.SUPER_ADMIN])),
     db: Session = Depends(get_db),
 ) -> BranchResponse:
     """Safely deactivate a branch without deleting linked historical records."""
-    return BranchService(db).deactivate_branch(branch_id)
+    return BranchService(db).deactivate_branch(branch_id, context)
 
 
 @router.get(

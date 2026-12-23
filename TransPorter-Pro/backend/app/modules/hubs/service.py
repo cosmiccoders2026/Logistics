@@ -6,6 +6,7 @@ from uuid import UUID
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
+from app.core.authorization import record_security_audit_event
 from app.core.dependencies import AuthenticatedContext, resolve_authorized_branch_id
 from app.core.enums import HubType
 from app.models.network import Hub
@@ -127,7 +128,15 @@ class HubService:
                 )
             if self.repo.get_branch_by_id(payload.branch_id) is None:
                 raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Branch not found.")
+            prev_branch = hub.branch_id
             hub.branch_id = payload.branch_id
+            record_security_audit_event(
+                self.db,
+                event_type="HUB_BRANCH_TRANSFERRED",
+                outcome="SUCCESS",
+                actor_user_id=context.user_id,
+                reason=f"hub={hub.id};from={prev_branch};to={payload.branch_id}",
+            )
 
         if payload.name is not None:
             hub.name = payload.name.strip()

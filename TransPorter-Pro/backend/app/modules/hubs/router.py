@@ -6,7 +6,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
-from app.core.dependencies import AuthenticatedContext, get_db, require_roles
+from app.core.dependencies import AuthenticatedContext, get_branch_scope, get_db, require_roles
 from app.core.enums import HubType, RoleName
 from app.modules.hubs.schemas import HubCreate, HubListResponse, HubResponse, HubUpdate
 from app.modules.hubs.service import HubService
@@ -35,12 +35,14 @@ def list_hubs(
     search: Optional[str] = Query(default=None, max_length=100),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=25, ge=1, le=100),
+    scoped_branch: Optional[UUID] = Depends(get_branch_scope),
     context: AuthenticatedContext = Depends(require_roles(_HUB_READ_ROLES)),
     db: Session = Depends(get_db),
 ) -> HubListResponse:
+    effective_request = branch_id if branch_id is not None else scoped_branch
     return HubService(db).list_hubs(
         context=context,
-        requested_branch_id=branch_id,
+        requested_branch_id=effective_request,
         district=district,
         hub_type=hub_type,
         is_active=is_active,

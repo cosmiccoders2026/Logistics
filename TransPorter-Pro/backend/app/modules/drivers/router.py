@@ -6,7 +6,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 
-from app.core.dependencies import AuthenticatedContext, get_db, require_roles
+from app.core.dependencies import AuthenticatedContext, get_branch_scope, get_db, require_roles
 from app.core.enums import DriverStatus, RoleName
 from app.modules.drivers.schemas import DriverCreate, DriverListResponse, DriverResponse, DriverUpdate
 from app.modules.drivers.service import DriverService
@@ -41,12 +41,14 @@ def list_drivers(
     search: Optional[str] = Query(default=None, max_length=100),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=25, ge=1, le=100),
+    scoped_branch: Optional[UUID] = Depends(get_branch_scope),
     context: AuthenticatedContext = Depends(require_roles(_DRIVER_LIST_ROLES)),
     db: Session = Depends(get_db),
 ) -> DriverListResponse:
+    effective_request = branch_id if branch_id is not None else scoped_branch
     return DriverService(db).list_drivers(
         context=context,
-        requested_branch_id=branch_id,
+        requested_branch_id=effective_request,
         status_filter=driver_status,
         is_active=is_active,
         expiring_within_days=expiring_within_days,
